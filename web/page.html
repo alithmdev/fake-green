@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fake Green: did your AI make the tests easier? | Alithm</title>
+<meta name="description" content="Paste a git diff. It shows every place where tests were skipped, removed or loosened instead of the code being fixed. Nothing is uploaded.">
+<meta name="theme-color" content="#0a0a0b">
+<meta property="og:title" content="Fake Green: did your AI make the tests easier?">
+<meta property="og:description" content="Paste a git diff. It shows every place where tests were skipped, removed or loosened instead of the code being fixed. Nothing is uploaded.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://alithm.dev/fake-green">
+<link rel="canonical" href="https://alithm.dev/fake-green">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a0a0b'/%3E%3Cpath d='M18 46 32 16l14 30M24 36h16' stroke='%23e8e8ea' stroke-width='5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>/*styles*/</style>
+</head>
+<body>
+<header><div class="wrap">
+<a class="logo" href="https://alithm.dev/" aria-label="Alithm home"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#16161a"/><path d="M18 46 32 16l14 30M24 36h16" stroke="#e8e8ea" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Alithm</a>
+<a href="https://github.com/alithmdev/fake-green" rel="noopener">Code on GitHub</a>
+</div></header>
+<main><div class="wrap">
+<h1>Did your AI fix the code, or just the tests?</h1>
+<p class="lead">Paste the change. It shows every place where a test was skipped, removed or loosened to get a green result.</p>
+<label for="diff">The change (a git diff)</label>
+<textarea id="diff" spellcheck="false" autocapitalize="none" placeholder="diff --git a/test/cart.test.js b/test/cart.test.js"></textarea>
+<div class="row"><button class="main" id="go" type="button">Check it</button><button id="example" type="button">Try an example</button><button id="pick" type="button">Open a file</button><input id="file" type="file" accept=".diff,.patch,.txt,text/plain" hidden></div>
+<p class="quiet row">It runs in this page. Your code isn’t uploaded.</p>
+<div id="out" aria-live="polite"></div>
+<h2>Where to get the change</h2>
+<ul>
+<li><strong>From a pull request on GitHub:</strong> add <code>.diff</code> to the end of its address, then copy everything.</li>
+<li><strong>From your computer:</strong> run <code>git diff main</code> in the project folder.</li>
+<li><strong>Not a programmer?</strong> Ask your AI: “Run git diff against main and save it as change.diff”. Then open that file here.</li>
+</ul>
+<h2>Red and yellow</h2>
+<p><strong>Red</strong> means a test can no longer catch what it caught before, or a failing run will look green. <strong>Yellow</strong> means a warning or an error was hidden, or a saved answer was rewritten. Both can be right. They should be your choice, not a surprise.</p>
+<h2>What it can’t see</h2>
+<p>It reads patterns, it doesn’t run your code. It won’t notice a wrong expected number, or code written only to satisfy one test. No red marks doesn’t mean the code is right.</p>
+</div></main>
+<footer><div class="wrap"><span>Free and open source, MIT.</span><a href="https://alithm.dev/#products">More tools</a><a href="https://github.com/alithmdev/fake-green/issues" rel="noopener">Report a mistake</a></div></footer>
+<script type="module">/*code*/</script>
+</body>
+</html>
