@@ -1,0 +1,44 @@
+{
+  "name": "fake-green",
+  "version": "0.1.0",
+  "description": "Did your AI fix the code, or just make the tests easier? Finds skipped, removed and loosened tests in a git diff.",
+  "license": "MIT",
+  "author": "Ali Ibrahim (https://alithm.dev)",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "fake-green": "bin/fake-green.mjs"
+  },
+  "exports": "./src/core.mjs",
+  "files": [
+    "src",
+    "index.html",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "bin",
+    "action.yml"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "build": "node build.mjs"
+  },
+  "keywords": [
+    "testing",
+    "ai-agents",
+    "code-review",
+    "git-diff",
+    "ci",
+    "claude-code",
+    "codex",
+    "github-action"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/alithmdev/fake-green.git"
+  },
+  "homepage": "https://alithm.dev/fake-green"
+}
