@@ -1,0 +1,17 @@
+name: Fake Green
+description: Marks tests that were skipped, removed or loosened in a pull request
+author: Alithm
+branding:
+  icon: check-circle
+  color: green
+inputs:
+  base:
+    description: The branch to compare with. Left out, it is the one the pull request goes into.
+    default: ${{ github.base_ref }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        BASE: ${{ inputs.base }}
+      run: node "$GITHUB_ACTION_PATH/bin/fake-green.mjs" "origin/$BASE" --github
