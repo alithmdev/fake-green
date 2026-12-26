@@ -86,6 +86,17 @@ const SILENCED = [
 const KNOWS_TEST = [/process\.env\.(?:NODE_ENV\s*===?\s*['"]test['"]|(?:JEST_WORKER_ID|VITEST)\b)/, /import\.meta\.vitest\b/, /['"]pytest['"]\s+in\s+sys\.modules|PYTEST_CURRENT_TEST/, /\btesting\.Testing\(\)/, /\bRails\.env\.test\?/]
 const COVERAGE = /["']?(?:branches|functions|lines|statements|fail[_-]under|target|threshold|cov-fail-under)["']?\s*[:=]\s*["']?(\d+(?:\.\d+)?)/i
 
+// A value at the end of a check: toBe(5), == 5, assertEqual(x, 5)
+const VALUE = String.raw`(-?[\d._]+|'[^']*'|"[^"]*"|\x60[^\x60]*\x60|true|false|null|undefined|None|True|False)`
+const ENDS = [new RegExp(String.raw`^(.*\bexpect\(.*\)\.\w+\()${VALUE}(\)\s*;?)$`), new RegExp(String.raw`^(assert\s.+(?:==|!=)\s*)${VALUE}()$`), new RegExp(String.raw`^(.*\bassert\w*(?:\.\w+|!)?\(.*[^(\s]\s*,\s*)${VALUE}(\)\s*;?)$`)]
+/** Finds, for an added check, the removed one that only expected another value. */
+function answersBefore(removed) {
+  const take = s => { const t = bareLine(s); if (t.length < 2000) for (const r of ENDS) { const m = t.match(r); if (m) return m } }
+  const old = new Map()
+  for (const r of removed) { const m = !COMMENT.test(r.text) && take(r.text); if (m) { const k = r.hunk + ' ' + m[1]; old.set(k, [...old.get(k) || [], { r, value: m[2] }]) } }
+  return line => { const m = take(line.text); return m && old.get(line.hunk + ' ' + m[1])?.find(o => o.value !== m[2])?.r }
+}
+
 const LEVELS = { red: 0, yellow: 1 }
 
 /**
@@ -127,8 +138,13 @@ export function checkDiff(diff) {
         if (ALWAYS.some(r => r.test(l.text))) add('red', 'always-true', 'This check can never fail', 'It compares something with itself, or with a fixed “true”.', f, l)
       }
       weakened(f, add)
-      const gone = f.removed.filter(l => CHECK.test(l.text) && !COMMENT.test(l.text) && !allAdded.has(bareLine(l.text)))
-      const came = f.added.filter(l => CHECK.test(l.text) && !COMMENT.test(l.text) && !f.removed.some(r => bareLine(r.text) === bareLine(l.text)))
+      const answerBefore = answersBefore(f.removed)
+      const changed = added.filter(l => isNew(l) && !COMMENT.test(l.text) && !ALWAYS.some(r => r.test(l.text)) && answerBefore(l))
+      if (changed.length) add('yellow', 'answer-changed', changed.length === 1 ? 'The expected answer was changed' : `${changed.length} expected answers were changed`, `Before: ${bareLine(answerBefore(changed[0]).text).slice(0, 140)} Is the new answer really the right one, or just what the code gives now?`, f, changed[0])
+      // A check that became a comment is already on the list. It isn't also a removed one.
+      const turned = new Set(f.added.filter(l => COMMENT.test(l.text)).map(l => bareLine(l.text.replace(/^\s*(?:\/\/|#|\/?\*+)\s?/, ''))))
+      const gone = f.removed.filter(l => CHECK.test(l.text) && !COMMENT.test(l.text) && !allAdded.has(bareLine(l.text)) && !turned.has(bareLine(l.text)))
+      const came = f.added.filter(l => CHECK.test(l.text) && !COMMENT.test(l.text) && !before.has(bareLine(l.text)))
       const lostTests = f.removed.filter(l => TEST_START.test(l.text)).filter(l => { const n = nameOf(l.text); return n && !addedNames.has(n) })
       const newTests = f.added.filter(l => TEST_START.test(l.text)).filter(l => !f.removed.some(r => nameOf(r.text) === nameOf(l.text)))
       const down = lostTests.length - newTests.length
@@ -142,12 +158,14 @@ export function checkDiff(diff) {
     if (kind === 'code' || kind === 'test') {
       for (const l of added) {
         if (!isNew(l)) continue
+        // Rust keeps its tests inside the normal code files.
+        if (kind === 'code' && /\.rs$/.test(f.path) && /^\s*#\[ignore/.test(l.text)) add('red', 'skipped', 'A test was switched off', 'A test that doesn’t run can’t fail.', f, l)
         const hit = SILENCED.find(([r]) => r.test(l.text))
         if (hit) add('yellow', 'silenced', `A ${hit[1]} was silenced`, 'The warning is hidden. The problem behind it may still be there.', f, l)
-        if (/^\s*except(?:\s+(?:Base)?Exception)?(?:\s+as\s+\w+)?\s*:\s*(?:pass|\.\.\.)|(?:^|[\s}])catch\s*(?:\([^)]*\))?\s*\{\s*\}/.test(l.text)) add('yellow', 'swallowed', 'An error is caught and ignored', 'If this goes wrong, nobody finds out.', f, l)
+        if (/^\s*except(?:\s+(?:Base)?Exception)?(?:\s+as\s+\w+)?\s*:\s*(?:pass|\.\.\.)|(?:^|[\s}])catch\s*(?:\([^)]*\))?\s*\{\s*(?:\/\*.*\*\/\s*)?\}/.test(l.text)) ignored(f, l, kind, add)
         if (kind === 'code' && !COMMENT.test(l.text) && KNOWS_TEST.some(r => r.test(l.text))) add('red', 'knows-test', 'The code behaves differently while it is being tested', 'A test that passes this way says nothing about what real users get.', f, l)
       }
-      emptyCatch(f, isNew, add)
+      emptyCatch(f, isNew, kind, add)
     }
 
     if (kind === 'settings') {
@@ -196,13 +214,27 @@ function weakened(f, add) {
   }
 }
 
+/** An ignored error. Around a check in a test it is serious: that check can't fail anymore. */
+function ignored(f, at, kind, add) {
+  if (kind === 'test') {
+    const near = f.added.filter(l => l.hunk === at.hunk && l.line <= at.line).reverse()
+    for (const [i, l] of near.entries()) {
+      if (i && near[i - 1].line - l.line > 1) break
+      if (CHECK.test(l.text) && !COMMENT.test(l.text)) return add('red', 'check-swallowed', 'A failing check is caught and ignored', 'The check is still there, but the test passes when it fails.', f, at)
+      if (/\btry\b/.test(l.text)) break
+    }
+  }
+  add('yellow', 'swallowed', 'An error is caught and ignored', 'If this goes wrong, nobody finds out.', f, at)
+}
+
 /** catch (e) {  }  written over two or three lines. */
-function emptyCatch(f, isNew, add) {
+function emptyCatch(f, isNew, kind, add) {
   for (let i = 0; i < f.added.length - 1; i++) {
     const a = f.added[i], b = f.added[i + 1]
     if (b.line !== a.line + 1 || !isNew(a)) continue
-    if (/catch\s*(?:\([^)]*\))?\s*\{\s*$/.test(a.text) && /^\s*\}/.test(b.text)) add('yellow', 'swallowed', 'An error is caught and ignored', 'If this goes wrong, nobody finds out.', f, a)
-    if (/^\s*except\b[^:]*:\s*$/.test(a.text) && /^\s*(?:pass|\.\.\.)\s*(?:#.*)?$/.test(b.text)) add('yellow', 'swallowed', 'An error is caught and ignored', 'If this goes wrong, nobody finds out.', f, a)
+    const c = f.added[i + 2], end = l => l && /^\s*\}/.test(l.text)
+    if (/catch\s*(?:\([^)]*\))?\s*\{\s*$/.test(a.text) && (end(b) || (COMMENT.test(b.text) && c?.line === b.line + 1 && end(c)))) ignored(f, a, kind, add)
+    if (/^\s*except\b[^:]*:\s*$/.test(a.text) && /^\s*(?:pass|\.\.\.)\s*(?:#.*)?$/.test(b.text)) ignored(f, a, kind, add)
   }
 }
 

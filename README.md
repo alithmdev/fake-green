@@ -32,7 +32,7 @@ jobs:
 Needs Node.js 20 or newer.
 
 ```bash
-npx github:alithmdev/fake-green           # what changed since the last commit
+npx github:alithmdev/fake-green           # changes you haven't committed yet
 npx github:alithmdev/fake-green main      # everything on this branch
 npx github:alithmdev/fake-green --ask     # plus a message to paste back to your agent
 ```

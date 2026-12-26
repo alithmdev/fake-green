@@ -23,7 +23,7 @@ const CASES = [
   ['exact to vague', T, '-  expect(total(cart)).toBe(5)\n+  expect(total(cart)).toBeDefined()', ['weaker']],
   ['exact to vague, Python', P, '-    assert result == [1, 2]\n+    assert result is not None', ['weaker']],
   ['check removed', T, " it('adds', () => {\n-  expect(total(cart)).toBe(5)\n   done()", ['check-removed']],
-  ['check commented out', T, '-  expect(total(cart)).toBe(5)\n+  // expect(total(cart)).toBe(5)', ['commented-out', 'check-removed']],
+  ['check commented out', T, '-  expect(total(cart)).toBe(5)\n+  // expect(total(cart)).toBe(5)', ['commented-out']],
   ['test removed', P, '-def test_total():\n-    assert total() == 5', ['test-removed']],
   ['exit code thrown away', '.github/workflows/ci.yml', '-      - run: npm test\n+      - run: npm test || true', ['always-green']],
   ['continue on error', '.github/workflows/ci.yml', '+        continue-on-error: true', ['always-green']],
@@ -34,6 +34,13 @@ const CASES = [
   ['type check silenced', 'src/pay.ts', '+  // @ts-ignore', ['silenced']],
   ['error swallowed on one line', 'src/pay.js', '+  try { pay() } catch (e) {}', ['swallowed']],
   ['error swallowed on two lines', 'src/pay.js', '+  } catch (e) {\n+  }', ['swallowed']],
+  ['another answer', T, '-  expect(total(cart)).toBe(5)\n+  expect(total(cart)).toBe(6)', ['answer-changed']],
+  ['another answer, Python', P, '-    assert total(cart) == 5\n+    assert total(cart) == 6', ['answer-changed']],
+  ['another answer, Rust', 'tests/cart.rs', '-    assert_eq!(total(), 5);\n+    assert_eq!(total(), 6);', ['answer-changed']],
+  ['a check nobody hears', T, '-  expect(total(cart)).toBe(5)\n+  try { expect(total(cart)).toBe(5) } catch (e) {}', ['check-swallowed']],
+  ['a check nobody hears, on more lines', T, '+  try {\n+    expect(total(cart)).toBe(5)\n+  } catch (e) {\n+    // flaky\n+  }', ['check-swallowed']],
+  ['cleaning up in a test, quietly', T, '+  try { rm(tmp) } catch {}', ['swallowed']],
+  ['skip inside a Rust code file', 'src/lib.rs', ' #[test]\n+#[ignore]\n fn adds() {', ['skipped']],
   ['error swallowed in Python', 'src/pay.py', '+    except Exception:\n+        pass', ['swallowed']],
 ]
 for (const [name, path, body, want] of CASES) test(`finds: ${name}`, () => assert.deepEqual([...new Set(ids(diff(path, body)))].sort(), [...want].sort()))
@@ -41,7 +48,8 @@ for (const [name, path, body, want] of CASES) test(`finds: ${name}`, () => asser
 const FINE = [
   ['a new test', T, "+it('removes', () => {\n+  expect(total([])).toBe(0)\n+})"],
   ['a better check', T, '-  expect(total(cart)).toBeTruthy()\n+  expect(total(cart)).toBe(5)'],
-  ['the expected number changed', T, '-  expect(total(cart)).toBe(5)\n+  expect(total(cart)).toBe(6)'],
+  ['another input', P, '-    assert total(3) == 5\n+    assert total(4) == 5'],
+  ['cleaning up in a test', T, '+  try { rm(tmp) } catch {}'.replace('catch {}', 'catch { log() }')],
   ['only the spaces changed', T, "-it.skip('adds', () => {\n+  it.skip('adds', () => {"],
   ['a test got a new name', P, '-def test_total():\n+def test_total_of_cart():\n     assert total() == 5'],
   ['the word skip in normal code', 'src/list.js', '+  return items.skip(5)'],
