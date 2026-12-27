@@ -1,6 +1,6 @@
 {
   "name": "fake-green",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Did your AI fix the code, or just make the tests easier? Finds skipped, removed and loosened tests in a git diff.",
   "license": "MIT",
   "author": "Ali Ibrahim (https://alithm.dev)",
