@@ -396,7 +396,13 @@ function check() {
   if (r.findings.length > 200) out.append(el('p', `And ${r.findings.length - 200} more.`, 'quiet'))
 }
 
-const load = async file => { if (file) { $('diff').value = await file.text(); check() } }
+const load = async file => {
+  if (!file) return
+  const text = await file.text()
+  // A video or a program would fill the box with noise and keep the browser busy.
+  if (text.slice(0, 100_000).includes('\0')) { $('diff').value = ''; $('out').replaceChildren(el('p', `${file.name} isn’t a text file. Pick a diff or a patch.`, 'error sum')); return }
+  $('diff').value = text; check()
+}
 $('go').addEventListener('click', check)
 $('example').addEventListener('click', () => { $('diff').value = EXAMPLE; check() })
 $('pick').addEventListener('click', () => $('file').click())
