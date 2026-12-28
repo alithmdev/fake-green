@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+On a phone or tablet held sideways, or a page at 200 percent, the drawing stands
+beside the words. Before, it lay behind them and made them hard to read.
+
 ## 0.3.0, December 28, 2026
 
 Go and Rust got a closer look, checked against 480 real changes and then against 240 from projects it had never seen.
