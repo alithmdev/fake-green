@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: alithmdev/fake-green@v0.1.0
+      - uses: alithmdev/fake-green@v0.3.0
 ```
 
 ## From the terminal
@@ -66,6 +66,8 @@ It knows the usual test styles in JavaScript, TypeScript, Python, Go, Rust, Java
 ## How often is it wrong?
 
 On 33 recent commits from big public projects such as Flask, pytest and Vite, 16 of them touching tests, it raised two red marks. Both were normal changes, so a red mark is a question and not a verdict. It won’t notice a wrong expected number, or code written only to satisfy one test.
+
+Go and Rust were tried on 240 changes to tests from six projects the rules had never seen: caddy, Hugo, Traefik, hyper, axum and nushell. There were six red marks. In five, a test or a check really was gone or switched off, for reasons that may be good. The sixth was wrong and is fixed since.
 
 ## Work on it
 

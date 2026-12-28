@@ -90,3 +90,88 @@ test('a big diff does not hang', { timeout: 5000 }, () => {
   checkDiff(diff(T, Array.from({ length: 20000 }, (_, i) => `+  expect(${'a'.repeat(100)}${i}).toBe(${i})`).join('\n')))
   checkDiff(diff(T, '+' + 'expect('.repeat(20000)))
 })
+
+// Go and Rust. Each loosened change has a harmless twin below.
+const G = 'cart_test.go', R = 'tests/cart.rs', L = 'src/lib.rs'
+const GO_RUST = [
+  ['Go: skip in a test that was there', G, ' func TestAdds(t *testing.T) {\n+\tt.Skipf("flaky %d", 1)\n \trun(t)', ['skipped']],
+  ['Go: SkipNow only on Windows, in a test that was there', G, ' func TestAdds(t *testing.T) {\n+\tif runtime.GOOS == "windows" {\n+\t\tt.SkipNow()\n+\t}\n \trun(t)', ['skipped']],
+  ['Go: return in short mode', G, ' func TestAdds(t *testing.T) {\n+\tif testing.Short() {\n+\t\treturn\n+\t}\n \trun(t)', ['skipped']],
+  ['Go: test file left out of the build', G, '+//go:build ignore\n+\n package cart', ['skipped']],
+  ['Go: test renamed so it does not run', G, '-func TestAdds(t *testing.T) {\n+func xTestAdds(t *testing.T) {', ['test-removed']],
+  ['Go: test renamed with a leading underscore', G, '-func TestAdds(t *testing.T) {\n+func _TestAdds(t *testing.T) {', ['test-removed']],
+  ['Go: suite test removed', G, '-func (s *CartSuite) TestAdds() {\n-\ts.run()\n-}', ['test-removed']],
+  ['Go: fatal turned into a log line', G, ' \tif err != nil {\n-\t\tt.Fatal(err)\n+\t\tt.Log(err)\n \t}', ['check-removed']],
+  ['Go: error turned into a log line', G, '-\t\tt.Errorf("got %d", got)\n+\t\tt.Logf("got %d", got)', ['check-removed']],
+  ['Go: Equal to NotNil', G, '-\tassert.Equal(t, 5, total(cart))\n+\tassert.NotNil(t, total(cart))', ['weaker']],
+  ['Go: Len to NotEmpty', G, '-\trequire.Len(t, got, 3)\n+\trequire.NotEmpty(t, got)', ['weaker']],
+  ['Go: the exact error to any error', G, '-\trequire.ErrorIs(t, err, ErrGone)\n+\trequire.Error(t, err)', ['weaker']],
+  ['Go: subtest removed', G, '-\tt.Run("empty", func(t *testing.T) {\n-\t\trequire.Zero(t, total(nil))\n-\t})', ['check-removed']],
+  ['Go: table case removed', G, ' \tcases := []struct{ name string }{\n-\t\t{name: "empty cart", in: 0},\n \t\t{name: "one", in: 1},', ['case-removed']],
+  ['Go: table case on many lines removed', G, ' \t}{\n-\t\t{\n-\t\t\tname: "empty cart",\n-\t\t\tin:   0,\n-\t\t},\n \t\t{', ['case-removed']],
+  ['Go: another answer with a message', G, '-\tassert.Equal(t, 5, total(cart), "sum")\n+\tassert.Equal(t, 6, total(cart), "sum")', ['answer-changed']],
+  ['Go: code that asks if it is tested', 'cart.go', '+\tif testing.Testing() {', ['knows-test']],
+  ['Go: new test that is always skipped', G, '+func TestAdds(t *testing.T) {\n+\tt.Skip("broken")\n+}', ['new-test-off']],
+  ['Rust: ignore with a reason', R, ' #[test]\n+#[ignore = "flaky"]\n fn adds() {', ['skipped']],
+  ['Rust: ignore on some systems', R, ' #[test]\n+#[cfg_attr(windows, ignore)]\n fn adds() {', ['skipped']],
+  ['Rust: ignore that now always applies', R, ' #[test]\n-#[cfg_attr(miri, ignore)]\n+#[ignore]\n fn adds() {', ['skipped']],
+  ['Rust: new test that is ignored', R, '+#[test]\n+#[ignore]\n+fn adds() {}', ['new-test-off']],
+  ['Rust: should_panic on a test that was there', R, ' #[test]\n+#[should_panic]\n fn adds() {', ['should-panic']],
+  ['Rust: the expected crash message removed', R, ' #[test]\n-#[should_panic(expected = "empty")]\n+#[should_panic]\n fn adds() {', ['weaker']],
+  ['Rust: assert_eq to is_ok', R, '-    assert_eq!(parse(text), Ok(5));\n+    assert!(parse(text).is_ok());', ['weaker']],
+  ['Rust: assert_eq to matches with a hole', R, '-    assert_eq!(parse(text), Ok(5));\n+    assert!(matches!(parse(text), Ok(_)));', ['weaker']],
+  ['Rust: assert true', R, '-    assert_eq!(total(), 5);\n+    assert!(true);', ['always-true']],
+  ['Rust: check only in debug builds', R, '-    assert_eq!(total(), 5);\n+    debug_assert_eq!(total(), 5);', ['debug-only']],
+  ['Rust: unwrap to let _', R, '-    save(&cart).unwrap();\n+    let _ = save(&cart);', ['check-swallowed']],
+  ['Rust: unwrap to ok', R, '-    save(&cart).unwrap();\n+    save(&cart).ok();', ['check-swallowed']],
+  ['Rust: test line removed', R, '-#[test]\n fn adds() {\n     assert_eq!(total(), 5);\n }', ['test-removed']],
+  ['Rust: a whole test removed', R, '-#[tokio::test]\n-async fn adds() {\n-    run().await;\n-}', ['test-removed']],
+  ['Rust: check removed inside the tests of a code file', L, ' mod tests {\n     #[test]\n     fn adds() {\n-        assert_eq!(total(), 5);\n     }', ['check-removed']],
+  ['Rust: test removed from a code file', L, ' #[cfg(test)]\n mod tests {\n-    #[test]\n-    fn adds() {\n-        run();\n-    }\n }', ['test-removed']],
+  ['Rust: check removed in a tests.rs file', 'src/cart/tests.rs', '-    assert!(cart.is_empty());', ['check-removed']],
+  ['Rust: code that asks if it is tested', L, '+    if cfg!(test) {', ['knows-test']],
+  ['Rust: a failure thrown away in CI', '.github/workflows/ci.yml', '-      - run: cargo test\n+      - run: cargo test || true', ['always-green']],
+]
+for (const [name, path, body, want] of GO_RUST) test(`finds: ${name}`, () => assert.deepEqual([...new Set(ids(diff(path, body)))].sort(), [...want].sort()))
+
+const GO_RUST_FINE = [
+  ['Go: skip inside a new test, only on Windows', G, '+func TestAdds(t *testing.T) {\n+\tif runtime.GOOS == "windows" {\n+\t\tt.Skip("unix only")\n+\t}\n+}'],
+  ['Go: skip in short mode inside a new test', G, '+func TestAdds(t *testing.T) {\n+\tif testing.Short() {\n+\t\tt.Skip("slow")\n+\t}\n+}'],
+  ['Go: only the words of a skip changed', G, ' func TestAdds(t *testing.T) {\n-\t\tt.Skip("needs a server")\n+\t\tt.Skip("needs a running server")'],
+  ['Go: a smaller size in short mode', G, ' func BenchmarkAdds(b *testing.B) {\n+\tif testing.Short() {\n+\t\tn = 10\n+\t}'],
+  ['Go: a new file for a generator', G, '+//go:build ignore', 'new file mode 100644\n'],
+  ['Go: a test got a new name', G, '-func TestAdds(t *testing.T) {\n+func TestAddsPrices(t *testing.T) {'],
+  ['Go: a new log line', G, ' \trequire.NoError(t, err)\n+\tt.Log(err)'],
+  ['Go: require to assert still fails the test', G, '-\trequire.Equal(t, 5, total(cart))\n+\tassert.Equal(t, 5, total(cart))'],
+  ['Go: NotNil to Equal', G, '-\tassert.NotNil(t, total(cart))\n+\tassert.Equal(t, 5, total(cart))'],
+  ['Go: the check moved into a helper', G, '-\t\t\trequire.NoError(t, app.Commit())\n+\t\tcommit(t, app)\n+}\n+func commit(tb testing.TB, app App) {\n+\trequire.NoError(tb, app.Commit())'],
+  ['Go: an own check helper', G, '-\trequire.Equal(t, want, got)\n+\ttestutil.RequireEqual(t, want, got)'],
+  ['Go: a table case got a new name', G, '-\t\t{name: "empty", in: 0},\n+\t\t{name: "empty cart", in: 0},'],
+  ['Go: only the message of a check changed', G, '-\tassert.Equal(t, 1, peak(), "big files")\n+\tassert.Equal(t, 1, peak(), "large files")'],
+  ['Go: the old way to ask about tests, rewritten', 'mode.go', '-\t\tif flag.Lookup("test.v") != nil {\n+\t\tif testing.Testing() {'],
+  ['Go: a silenced line that was only edited', 'cart.go', '-\trun(a) //nolint: errcheck\n+\trun(a, b) //nolint: errcheck'],
+  ['Rust: only the reason of an ignore changed', R, ' #[test]\n-#[ignore]\n+#[ignore = "needs a server"]\n fn adds() {'],
+  ['Rust: ignore under miri on a new test', R, '+#[test]\n+#[cfg_attr(miri, ignore)]\n+fn adds() {}'],
+  ['Rust: a new test that must crash', R, '+#[test]\n+#[should_panic]\n+fn adds() {}'],
+  ['Rust: a message added to should_panic', R, ' #[test]\n-#[should_panic]\n+#[should_panic(expected = "empty")]\n fn adds() {'],
+  ['Rust: is_ok to assert_eq', R, '-    assert!(parse(text).is_ok());\n+    assert_eq!(parse(text), Ok(5));'],
+  ['Rust: matches with nothing left open', R, '-    assert_eq!(kind(), Kind::Empty);\n+    assert!(matches!(kind(), Kind::Empty));'],
+  ['Rust: a new value thrown away', R, '+    let _ = tx.send(1);'],
+  ['Rust: unwrap kept', R, '-    let a = save(&cart).unwrap();\n+    let b = save(&cart).unwrap();'],
+  ['Rust: test line changed for another', R, '-#[test]\n+#[tokio::test]\n-fn adds() {\n+async fn adds() {'],
+  ['Rust: a check in normal code removed', L, ' pub fn add(a: u8) {\n-    debug_assert!(a > 0);\n }'],
+  ['Rust: unwrap removed from normal code', L, ' pub fn add() {\n-    save().unwrap();\n+    let _ = save();\n }'],
+  ['Rust: a test build switch', L, '+#[cfg(test)]\n+mod tests;'],
+  ['Rust: assert turned into an if with a panic', R, '-    assert!(leaked <= 64);\n+    if leaked > 64 {\n+        panic!("leak");\n+    }'],
+  ['Rust: two answers swapped round', R, '-    absent(&a);\n-    assert_installed(&b);\n-    absent(&b);\n+    assert_installed(&a);\n+    assert_absent(&b);\n+    assert_absent(&a);'],
+  ['Rust: an example in a doc comment', L, '+/// # #[allow(deprecated)]'],
+]
+for (const [name, path, body, head] of GO_RUST_FINE) test(`leaves alone: ${name}`, () => assert.deepEqual(ids(diff(path, body, head)), []))
+
+test('Rust: #[ignore] in front of a parameter switches nothing off', () => {
+  const lines = ['#[rstest]', '#[case("n", "old")]', '#[test]', 'fn copies(', '    #[ignore] playground: Playground,', '    #[case] answer: &str,', ') {', '    assert_eq!(run(answer), "x");', '}']
+  const diff = n => `diff --git a/tests/copy.rs b/tests/copy.rs\n--- a/tests/copy.rs\n+++ b/tests/copy.rs\n@@ -1,1 +1,${n.length + 1} @@\n use a::b;\n${n.map(l => '+' + l).join('\n')}\n`
+  assert.deepEqual(checkDiff(diff(lines)).findings, [])
+  for (const off of ['#[ignore]', '#[ignore = "slow"]', '#[ignore] // slow', '#[ignore] fn copies() {'])
+    assert.equal(checkDiff(`diff --git a/tests/copy.rs b/tests/copy.rs\n--- a/tests/copy.rs\n+++ b/tests/copy.rs\n@@ -1,3 +1,4 @@\n #[test]\n+${off}\n fn copies() {\n     assert_eq!(1, x);\n`).findings[0]?.id, 'skipped', off)
+})
